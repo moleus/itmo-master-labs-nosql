@@ -1,0 +1,16 @@
+prometheus:
+  port: 9363
+  handlers:
+    rule1:
+      url: /metrics
+      handler:
+        type: expose_metrics
+        metrics: true
+        events: true
+        asynchronous_metrics: true
+    rule2:
+      url: /write
+      handler:
+        type: remote_write
+        database: lab
+        table: metrics

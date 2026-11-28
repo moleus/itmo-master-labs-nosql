@@ -1,0 +1,68 @@
+name: nosql-lab4
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: "1"
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./clickhouse/prometheus.yaml:/etc/clickhouse-server/config.d/prometheus.yaml:ro
+    healthcheck:
+      test: ["CMD", "clickhouse-client", "--query", "SELECT count() FROM lab.logs_size_history", "--format", "TabSeparated"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  generator:
+    image: python:3.12-slim
+    command: ["python", "/app/app.py"]
+    depends_on:
+      vector: {condition: service_started}
+    volumes:
+      - ./generator/app.py:/app/app.py:ro
+      - app_logs:/logs
+
+  vector:
+    image: timberio/vector:0.51.1-debian
+    depends_on:
+      clickhouse: {condition: service_healthy}
+    volumes:
+      - ./vector/vector.yaml:/etc/vector/vector.yaml:ro
+      - app_logs:/logs:ro
+      - vector_state:/var/lib/vector
+
+  vmagent:
+    image: victoriametrics/vmagent:v1.126.0
+    command:
+      - -promscrape.config=/etc/vmagent/scrape.yml
+      - -remoteWrite.url=http://clickhouse:9363/write
+      - -remoteWrite.forcePromProto
+      - -remoteWrite.tmpDataPath=/queue
+    depends_on:
+      clickhouse: {condition: service_healthy}
+    volumes:
+      - ./vmagent/scrape.yml:/etc/vmagent/scrape.yml:ro
+      - vm_queue:/queue
+
+  grafana:
+    image: grafana/grafana:12.4.0
+    environment:
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.24.0
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/logs.json
+    ports:
+      - "127.0.0.1:13004:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      clickhouse: {condition: service_healthy}
+volumes:
+  ch_data:
+  app_logs:
+  vector_state:
+  vm_queue:
+  grafana_data:

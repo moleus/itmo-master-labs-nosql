@@ -1,0 +1,34 @@
+data_dir: /var/lib/vector
+sources:
+  app_files:
+    type: file
+    include: [/logs/events.jsonl]
+    read_from: beginning
+  internal:
+    type: internal_metrics
+    scrape_interval_secs: 5
+
+transforms:
+  parse_event:
+    type: remap
+    inputs: [app_files]
+    drop_on_error: true
+    source: |
+      line = string!(.message)
+      . = object!(parse_json!(line))
+      .raw_bytes = length(line)
+      .retention_hours = if .app == "audit" { 8760 } else { 168 }
+
+sinks:
+  logs:
+    type: clickhouse
+    inputs: [parse_event]
+    endpoint: http://clickhouse:8123
+    database: lab
+    table: logs
+    batch:
+      timeout_secs: 2
+  metrics:
+    type: prometheus_exporter
+    inputs: [internal]
+    address: 0.0.0.0:9598
