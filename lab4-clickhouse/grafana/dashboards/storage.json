@@ -1,0 +1,88 @@
+{
+  "uid": "lab5-s3",
+  "title": "ClickHouse · диск и MinIO",
+  "tags": [
+    "lab5"
+  ],
+  "timezone": "utc",
+  "editable": false,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "10s",
+  "schemaVersion": 40,
+  "version": 0,
+  "panels": [
+    {
+      "id": 1,
+      "type": "table",
+      "title": "Где лежат активные parts",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT\n    table AS dataset,\n    disk_name AS disk,\n    count() AS parts,\n    sum(rows) AS rows,\n    formatReadableSize(sum(bytes_on_disk)) AS size\nFROM system.parts\nWHERE database = 'lab' AND active\n    AND table IN ('logs', 'metric_samples', 's3_probe')\nGROUP BY dataset, disk\nORDER BY dataset, disk",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Один SQL на диске и в S3",
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 13
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT\n    query_id AS run,\n    query_duration_ms AS ms,\n    read_rows AS rows,\n    ProfileEvents['S3GetObject'] AS GET,\n    ProfileEvents['ReadBufferFromS3Bytes'] AS s3_bytes\nFROM system.query_log\nWHERE type = 'QueryFinish'\n    AND match(query_id, '^lab5-(local|cold|warm)-[1-5]$')\nORDER BY toUInt8(extract(run, '[0-9]+$')),\n    multiIf(run LIKE 'lab5-local-%', 1,\n            run LIKE 'lab5-cold-%', 2, 3)",
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          }
+        }
+      ]
+    }
+  ]
+}

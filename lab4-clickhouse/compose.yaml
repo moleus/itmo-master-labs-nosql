@@ -1,5 +1,29 @@
-name: nosql-lab4
+name: nosql-lab5
 services:
+  minio:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: minio-lab
+      MINIO_ROOT_PASSWORD: minio-lab-secret
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  minio-init:
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z
+    depends_on:
+      minio: {condition: service_healthy}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set lab http://minio:9000 minio-lab minio-lab-secret
+        mc mb --ignore-existing lab/clickhouse
+
   clickhouse:
     image: clickhouse/clickhouse-server:26.8
     environment:
@@ -8,6 +32,9 @@ services:
       - ch_data:/var/lib/clickhouse
       - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./clickhouse/prometheus.yaml:/etc/clickhouse-server/config.d/prometheus.yaml:ro
+      - ./clickhouse/storage.yaml:/etc/clickhouse-server/config.d/storage.yaml:ro
+    depends_on:
+      minio-init: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "clickhouse-client", "--query", "SELECT count() FROM lab.logs_size_history", "--format", "TabSeparated"]
       interval: 5s
@@ -61,6 +88,7 @@ services:
     depends_on:
       clickhouse: {condition: service_healthy}
 volumes:
+  minio_data:
   ch_data:
   app_logs:
   vector_state:
