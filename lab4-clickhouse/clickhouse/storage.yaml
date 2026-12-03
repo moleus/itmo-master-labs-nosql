@@ -1,0 +1,23 @@
+storage_configuration:
+  disks:
+    minio:
+      type: object_storage
+      object_storage_type: s3
+      metadata_type: local
+      endpoint: http://minio:9000/clickhouse/parts/
+      access_key_id: minio-lab
+      secret_access_key: minio-lab-secret
+      use_environment_credentials: false
+    s3_cache:
+      type: cache
+      disk: minio
+      path: /var/lib/clickhouse/filesystem_caches/minio/
+      max_size: 256Mi
+  policies:
+    hot_cold:
+      volumes:
+        hot:
+          disk: default
+        cold:
+          disk: s3_cache
+      move_factor: 0

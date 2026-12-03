@@ -13,9 +13,11 @@ CREATE TABLE IF NOT EXISTS lab.logs
     INDEX message_tokens lowerUTF8(message) TYPE text(tokenizer = splitByNonAlpha)
 )
 ENGINE = MergeTree
-PARTITION BY (toYYYYMM(ts), retention_hours)
+PARTITION BY (toDate(ts), retention_hours)
 ORDER BY (project, app, ts)
-TTL ts + toIntervalHour(retention_hours);
+TTL ts + INTERVAL 1 DAY TO VOLUME 'cold',
+    ts + toIntervalHour(retention_hours) DELETE
+SETTINGS storage_policy = 'hot_cold';
 
 SET allow_experimental_time_series_table = 1;
 
@@ -26,7 +28,10 @@ CREATE TABLE IF NOT EXISTS lab.metric_samples
     value Float64 CODEC(ZSTD)
 )
 ENGINE = MergeTree
-ORDER BY (id, timestamp);
+PARTITION BY toDate(timestamp)
+ORDER BY (id, timestamp)
+TTL toDateTime(timestamp) + INTERVAL 1 DAY TO VOLUME 'cold'
+SETTINGS storage_policy = 'hot_cold';
 
 CREATE TABLE IF NOT EXISTS lab.metric_tags
 (
@@ -69,3 +74,5 @@ WHERE database = 'lab' AND table = 'logs' AND active;
 CREATE USER IF NOT EXISTS grafana IDENTIFIED WITH sha256_password BY 'grafana'
 SETTINGS readonly = 1, max_execution_time = 30 CHANGEABLE_IN_READONLY;
 GRANT SELECT ON lab.* TO grafana;
+GRANT SELECT ON system.parts TO grafana;
+GRANT SELECT ON system.query_log TO grafana;
